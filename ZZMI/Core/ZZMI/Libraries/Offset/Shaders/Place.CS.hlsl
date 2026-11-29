@@ -33,6 +33,8 @@ Texture1D<float4> IniParams : register(t120);
 // as bones are further apart; PICK_EXACT once they are this frame's.
 #define PICK			0.1
 #define PICK_EXACT		0.005
+// rising slowly keeps a mid-stride lift from shifting a scaled character; drops are taken at once
+#define FLOOR_RISE		0.1
 
 // the part's bones are the source of its pairing, the reference's the target
 Affine source_bone(uint bone)
@@ -201,9 +203,10 @@ bool find_pelvis(bool valid, bool reference_drawn, float4x4 world, out float3 pe
 	return known;
 }
 
-// The lowest point of last frame's body meshes, once all are in:
-// taken as is, so her lowest foot stays where the game put it.
-// Before any was gathered, the pelvis origin sits a root's rest height above the floor.
+// the floor follows the lowest point of last frame's body meshes, once all are in:
+// it drops to it at once, so she never sinks, and rises toward it by FLOOR_RISE per frame.
+// With none gathered it holds;
+// before the first, the pelvis origin sits a root's rest height above the floor.
 void take_floor(float3 pelvis)
 {
 	if (character.lowest_frame == frame_number)
@@ -211,15 +214,17 @@ void take_floor(float3 pelvis)
 		return;
 	}
 
-	if (character.lowest_frame > 0 && character.lowest != NO_HEIGHT)
+	bool measured = character.lowest_frame > 0 && character.lowest != NO_HEIGHT;
+	float lowest = from_ordered(character.lowest);
+
+	if (character.floor_set == 0)
 	{
-		character.floor = from_ordered(character.lowest);
+		character.floor = measured ? lowest : dot(pelvis, WORLD_UP) - character.root_height;
 		character.floor_set = 1;
 	}
-	else
+	else if (measured)
 	{
-		character.floor = dot(pelvis, WORLD_UP) - character.root_height;
-		character.floor_set = 1;
+		character.floor += (lowest < character.floor) ? lowest - character.floor : (lowest - character.floor) * FLOOR_RISE;
 	}
 
 	character.lowest = NO_HEIGHT;
