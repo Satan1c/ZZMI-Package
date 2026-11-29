@@ -181,7 +181,6 @@ void settings(out float scale, out float offset, out float hips)
 bool find_pelvis(bool valid, bool reference_drawn, float4x4 world, out float3 pelvis)
 {
 	bool keeper = (uint)character.reference == (uint)component_id;
-	bool related = component.paired == (uint)character.reference && component.pairing.related == 1;
 	bool known = true;
 	pelvis = character.world[3].xyz;
 	if (valid && keeper)
@@ -194,14 +193,9 @@ bool find_pelvis(bool valid, bool reference_drawn, float4x4 world, out float3 pe
 	{
 		// the reference was drawn this frame: exactly where it put the pelvis
 	}
-	else if (valid && related)
-	{
-		// the reference's origin in this part's space, then in the world
-		pelvis = mul(float4(inverse_affine(component.pairing.relation).translation, 1), world).xyz;
-	}
 	else
 	{
-		// not related yet: where the reference's last draw put it
+		// where the reference's last draw put it
 		known = frame_number - character.world_frame <= RECENT;
 	}
 	return known;
