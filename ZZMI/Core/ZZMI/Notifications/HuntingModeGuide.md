@@ -1,6 +1,6 @@
 Debugging:
-To enable, remove ';' before 'include = Core/Debugger/Debugger.ini' in d3dx.ini 
-[SHIFT] + [F12]: Toggle Debug Output (refer to Core/Debugger/Debugger.ini)
+To enable, remove ';' before 'include = Core/Debugger/Includes.ini' in d3dx.ini 
+[SHIFT] + [F12]: Toggle Debug Output (refer to Core/Debugger/BufferDebugger.ini)
 
 Hunting Mode Hotkeys (NumPad):
 [0]: Toggle Hunting Mode
