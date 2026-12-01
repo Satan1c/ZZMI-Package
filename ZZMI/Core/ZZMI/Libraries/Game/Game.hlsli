@@ -50,7 +50,8 @@ uint palette_bones(Buffer<float4> palette)
 	return min(rows / BONE_ROWS, MAX_BONES);
 }
 
-// a component is skinned in its root's space, at hip height: the bind's axis swap (z-up to -x) gives the root the third row (-1, 0, 0, 0).
+// a component is skinned in its root's space, at hip height:
+// the bind's axis swap (z-up to -x) gives the root the third row (-1, 0, 0, 0).
 bool is_root(Affine bone)
 {
 	return all(abs(float4(bone.rotation[2], bone.translation.z) - float4(-1, 0, 0, 0)) < TOLERANCE);
