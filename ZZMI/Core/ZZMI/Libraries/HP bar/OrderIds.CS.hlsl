@@ -12,7 +12,6 @@ struct stored
 RWStructuredBuffer<stored> u0 : register(u0);
 Buffer<float> vb0 : register(t0);
 
-#define cmp -
 Texture1D<float4> IniParams : register(t120);
 
 #define first_vertex	IniParams[1].x
