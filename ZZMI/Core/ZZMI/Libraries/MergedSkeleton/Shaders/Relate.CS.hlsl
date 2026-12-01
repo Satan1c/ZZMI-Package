@@ -11,7 +11,7 @@ StructuredBuffer<StoredBone> store : register(t0);
 Texture1D<float4> IniParams : register(t120);
 
 #define consumer		((uint)IniParams[0].x)
-#define components		((uint)IniParams[0].y)
+#define components		min((uint)IniParams[0].y, MAX_COMPONENTS)
 #define frame_number	IniParams[0].z
 
 groupshared bool g_used[MAX_COMPONENTS];

@@ -4,6 +4,7 @@
 #include "../../Game/Game.hlsli"
 #include "../../Character/Shaders/Pairing.hlsli"
 
+// $max_components in MergedSkeleton.ini
 #define MAX_COMPONENTS	16
 
 // a merged bone, as of its component's last SO pass
