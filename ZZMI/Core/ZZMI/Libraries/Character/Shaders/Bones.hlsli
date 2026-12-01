@@ -8,6 +8,8 @@
 // frames a component may go without an SO pass before it counts as gone:
 // frame_number can advance by more than one between two drawn frames
 #define RECENT			4
+// bones in a skinning palette
+#define MAX_BONES		1024
 
 // what the last search for a bone pair two components share found
 #define SEARCH_NEVER	0
@@ -58,6 +60,13 @@ Affine inverse_affine(Affine affine)
 	inverse.rotation = inverse_matrix(affine.rotation);
 	inverse.translation = -mul(inverse.rotation, affine.translation);
 	return inverse;
+}
+
+// a component is skinned in its root's space, at hip height:
+// the bind's axis swap (z-up to -x) gives the root the third row (-1, 0, 0, 0).
+bool is_root(Affine bone)
+{
+	return all(abs(float4(bone.rotation[2], bone.translation.z) - float4(-1, 0, 0, 0)) < TOLERANCE);
 }
 
 float difference(Affine left, Affine right)

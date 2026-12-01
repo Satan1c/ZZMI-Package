@@ -3,7 +3,7 @@
 // a shared bone's two matrices give F = M_target * M_source^-1, which maps every other shared bone onto its counterpart too,
 // so the pair whose F matches the most bones is kept while it still matches.
 //
-// needs Bones.hlsli, Game.hlsli and Pairing.hlsli.
+// needs Bones.hlsli and Pairing.hlsli.
 // the includer defines source_bone and target_bone_at.
 
 // a search runs in one group of this many threads
