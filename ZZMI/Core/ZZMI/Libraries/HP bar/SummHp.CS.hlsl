@@ -1,14 +1,5 @@
-struct accumulator
-{
-	uint counter;
-	float summ;
-};
-struct stored
-{
-	uint3 value;
-	int3  pos;
-	accumulator acc;
-};
+#include "Common.hlsli"
+
 RWStructuredBuffer<stored> u0 : register(u0);
 
 Buffer<float> vb0 : register(t0);
@@ -44,60 +35,8 @@ void main()
 	int positionX = vb0[index];
 	uint value = (cb1[11].z + cb1[11].w) * 100.0 + 0.5;
 
+	insert_sorted(data, counter, value, positionX);
 	uint3 hp = data.value;
-	int3 pos = data.pos;
-
-	if (counter == 0)
-	{
-		hp.x = value;
-		pos.x = positionX;
-	}
-	else if (counter == 1)
-	{
-		hp.y = value;
-		pos.y = positionX;
-
-		if (positionX < pos.x)
-		{
-			uint th = hp.x;
-			hp.x = hp.y;
-			hp.y = th;
-
-			int tp = pos.x;
-			pos.x = pos.y;
-			pos.y = tp;
-		}
-	}
-	else
-	{
-		hp.z = value;
-		pos.z = positionX;
-
-		if (positionX < pos.y)
-		{
-			uint th = hp.y;
-			hp.y = hp.z;
-			hp.z = th;
-
-			int tp = pos.y;
-			pos.y = pos.z;
-			pos.z = tp;
-
-			if (positionX < pos.x)
-			{
-				th = hp.x;
-				hp.x = hp.y;
-				hp.y = th;
-
-				tp = pos.x;
-				pos.x = pos.y;
-				pos.y = tp;
-			}
-		}
-	}
-
-	data.value = hp;
-	data.pos = pos;
 
 	counter++;
 	data.acc.counter = counter;
