@@ -26,9 +26,13 @@ Affine stored_pose(uint merged, bool previous)
 {
 	Affine pose;
 	if (previous)
+	{
 		pose = store[merged].previous;
+	}
 	else
+	{
 		pose = store[merged].posed;
+	}
 	return pose;
 }
 
@@ -46,9 +50,13 @@ Affine target_bone_at(uint bone)
 void set_path(uint component, bool anchored, uint path)
 {
 	if (anchored)
+	{
 		table[component].part.anchored = path;
+	}
 	else
+	{
 		table[component].part.related = path;
+	}
 }
 
 void publish(uint component, bool anchored, Affine relation, uint path)
@@ -91,8 +99,17 @@ bool unneeded_component(uint component, uint target, uint anchor, bool anchored,
 	return anchored ? anchor == consumer || !used : !used && !(component == anchor && borrows);
 }
 
+struct Outcome
+{
+	bool	keep;
+	bool	search;
+	bool	searched;
+	bool	found;
+	uint2	pair;
+};
+
 // what this frame's kept pair or search leaves for the next, and the relation it publishes
-void record(uint component, uint target, bool anchored, bool unneeded, Pairing pairing, bool keep, bool search, bool searched, bool found, uint2 pair)
+void record(uint component, uint target, bool anchored, bool unneeded, Pairing pairing, Outcome o)
 {
 	if (unneeded)
 	{
@@ -101,18 +118,18 @@ void record(uint component, uint target, bool anchored, bool unneeded, Pairing p
 		return;
 	}
 
-	if (search && searched)
+	if (o.search && o.searched)
 	{
-		pairing = searched_pairing(pairing, found, pair);
+		pairing = searched_pairing(pairing, o.found, o.pair);
 	}
-	else if (!search)
+	else if (!o.search)
 	{
 		pairing.wait = pairing.wait - 1;
 	}
 
-	if (keep || found)
+	if (o.keep || o.found)
 	{
-		pairing = found_pair(pairing, found ? pair : pairing.bones);
+		pairing = found_pair(pairing, o.found ? o.pair : pairing.bones);
 		publish(component, anchored, pairing.relation, PATH_SHARED);
 	}
 	else if (pairing.related == 1)
@@ -167,6 +184,7 @@ void main(uint3 gid : SV_GroupID, uint group_index : SV_GroupIndex)
 
 	if (group_index == 0)
 	{
-		record(component, target, anchored, unneeded, pairing, keep, search, bones * target_bones > 0, found, pair);
+		Outcome outcome = { keep, search, bones * target_bones > 0, found, pair };
+		record(component, target, anchored, unneeded, pairing, outcome);
 	}
 }

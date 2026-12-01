@@ -90,30 +90,41 @@ bool pick_single(uint gi, bool pick, uint bones, uint reference_bones, Affine wo
 	return picked;
 }
 
-// what this frame's kept pair, search or pick leaves for the next
-void record(Pairing p, uint reference, bool single, bool keep, bool search, bool searched, bool found, uint2 pair, bool picked, uint2 picked_pair)
+struct Outcome
 {
-	if (search && searched)
+	bool	keep;
+	bool	search;
+	bool	searched;
+	bool	found;
+	uint2	pair;
+	bool	picked;
+	uint2	picked_pair;
+};
+
+// what this frame's kept pair, search or pick leaves for the next
+void record(Pairing p, uint reference, bool single, Outcome o)
+{
+	if (o.search && o.searched)
 	{
-		p = searched_pairing(p, found, pair);
+		p = searched_pairing(p, o.found, o.pair);
 	}
-	else if (!search)
+	else if (!o.search)
 	{
 		p.wait = p.wait - 1;
 	}
 
-	if (found || picked)
+	if (o.found || o.picked)
 	{
-		p = found_pair(p, found ? pair : picked_pair);
+		p = found_pair(p, o.found ? o.pair : o.picked_pair);
 	}
-	else if (keep)
+	else if (o.keep)
 	{
 		p = found_pair(p, p.bones);
 	}
 
 	component.pairing = p;
 	component.paired = reference;
-	component.single = found ? 0 : picked ? 1 : single;
+	component.single = o.found ? 0 : o.picked ? 1 : single;
 }
 
 // The relation to the reference from this frame's palettes:
@@ -149,7 +160,8 @@ void relate_pairs(uint gi, bool through_world, Affine world_relation, float tole
 
 	if (gi == 0 && relate)
 	{
-		record(p, reference, single, keep, search, bones * reference_bones > 0, found, pair, picked, picked_pair);
+		Outcome outcome = { keep, search, bones * reference_bones > 0, found, pair, picked, picked_pair };
+		record(p, reference, single, outcome);
 	}
 	DeviceMemoryBarrierWithGroupSync();
 }
@@ -191,13 +203,10 @@ bool find_pelvis(bool valid, bool reference_drawn, float4x4 world, out float3 pe
 		character.world = world;
 		character.world_frame = frame_number;
 	}
-	else if (reference_drawn)
+	else if (!reference_drawn)
 	{
-		// the reference was drawn this frame: exactly where it put the pelvis
-	}
-	else
-	{
-		// where the reference's last draw put it
+		// a reference drawn this frame put the pelvis exactly where it is,
+		// so only otherwise is it where the reference's last draw put it
 		known = frame_number - character.world_frame <= RECENT;
 	}
 	return known;
