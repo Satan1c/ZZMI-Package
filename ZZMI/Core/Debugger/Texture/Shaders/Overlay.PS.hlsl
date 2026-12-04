@@ -13,8 +13,11 @@
 // straight alpha; the blend is pre-multiplied, so main() folds it in
 #define COL_PLATE	float4(0.00, 0.00, 0.00, 0.85)
 #define COL_TEXT	float3(1.00, 1.00, 1.00)
+// plate of a slot the game's pixel shader does not declare
+#define COL_PLATE_WARN	float4(0.80, 0.05, 0.05, 0.95)
 
 #define MODE_BG -10.0
+#define MODE_BG_WARN -11.0
 
 Texture2D<float4>	tex				: register(t0);	// the slot being shown
 
@@ -138,7 +141,8 @@ void main(GSToPS input, out float4 color : SV_Target0)
 
 	if (mode < MODE_BG + 0.5)
 	{
-		color = float4(COL_PLATE.rgb * COL_PLATE.a, COL_PLATE.a);
+		float4 plate = mode < MODE_BG_WARN + 0.5 ? COL_PLATE_WARN : COL_PLATE;
+		color = float4(plate.rgb * plate.a, plate.a);
 		return;
 	}
 

@@ -8,7 +8,7 @@
 //   [BASE + 1] cell count, pass index, pass count, is header
 //   [BASE + 2] stash used, array size, width, height
 //   [BASE + 3] mip count, highest slot, IB shown, IB count
-//   [BASE + 4] first index, last index
+//   [BASE + 4] first index, last index, undeclared slot mask
 #define PARAM_BASE 160
 
 // all sizes in screen pixels, origin top left.
@@ -41,6 +41,10 @@
 
 // a quad's mode: the plate, a glyph in font -1-<index>, or the thumbnail
 #define MODE_BG		-10.0
+#define MODE_BG_WARN	-11.0
+
+// bit n of the mask: the game's pixel shader does not declare ps-tn
+#define UNDECLARED_BIT	1u
 #define MODE_THUMB	0.0
 
 // records in FormatNames.txt, names in DXGI_FORMAT order
@@ -108,6 +112,7 @@ struct OverlayState
 	uint	ib_count;
 	uint	max_slot;
 	uint2	range;		// first and last index of the part on screen
+	uint	undeclared;	// bit per slot, see UNDECLARED_BIT
 	bool	header;		// this draw is the header bar, not a cell
 	bool	stash;		// the snapshot came from the game hook's stash
 };
@@ -203,6 +208,7 @@ OverlayState load_state()
 	state.ib_count		= (uint)ib_row.w;
 
 	state.range			= uint2(range_row.xy);
+	state.undeclared	= (uint)range_row.z;
 	return state;
 }
 
@@ -622,7 +628,7 @@ void emit_hint(uint part, float left, float top, inout TriangleStream<GSToPS> os
 }
 
 // plate and thumbnail, centred, with a mip close to its on-screen size
-void emit_cell_plate(Grid grid, float cell_x, float cell_y, inout TriangleStream<GSToPS> ostream)
+void emit_cell_plate(Grid grid, float cell_x, float cell_y, bool undeclared, inout TriangleStream<GSToPS> ostream)
 {
 	float pad = 3 * grid.scale;
 
@@ -634,7 +640,7 @@ void emit_cell_plate(Grid grid, float cell_x, float cell_y, inout TriangleStream
 			cell_y + grid.cell_height + pad
 		),
 		float4(0, 0, 0, 0),
-		MODE_BG,
+		undeclared ? MODE_BG_WARN : MODE_BG,
 		0,
 		ostream
 	);
@@ -711,7 +717,8 @@ void main(point VSToGS input[1], inout TriangleStream<GSToPS> ostream)
 
 	if (part == 0)
 	{
-		emit_cell_plate(grid, cell_x, cell_y, ostream);
+		bool undeclared = ((state.undeclared >> info.slot) & UNDECLARED_BIT) != 0;
+		emit_cell_plate(grid, cell_x, cell_y, undeclared, ostream);
 		return;
 	}
 
@@ -722,6 +729,12 @@ void main(point VSToGS input[1], inout TriangleStream<GSToPS> ostream)
 		s_pen.face = FONT_BOLD;
 		emit_char('t', ostream);
 		emit_uint(info.slot, ostream);
+
+		if (((state.undeclared >> info.slot) & UNDECLARED_BIT) != 0)
+		{
+			emit_char(' ', ostream);
+			emit_char('!', ostream);
+		}
 	}
 	else if (part == 2)
 	{
