@@ -169,6 +169,15 @@ void settings(out float scale, out float offset, out float hips)
 	}
 }
 
+// the reference's origin this frame, from its last two draws when they were consecutive frames:
+// a part drawn before the reference would otherwise take last frame's, off by the frame's movement
+float3 expected_pelvis()
+{
+	float3 last = character.world[3].xyz;
+	bool steady = FRAME_NUMBER - character.world_frame == 1 && character.world_frame - character.previous_frame == 1;
+	return steady ? 2 * last - character.previous : last;
+}
+
 // the reference's pelvis, its object origin, in the world
 bool find_pelvis(bool valid, bool reference_drawn, float4x4 world, out float3 pelvis)
 {
@@ -178,13 +187,19 @@ bool find_pelvis(bool valid, bool reference_drawn, float4x4 world, out float3 pe
 	if (valid && keeper)
 	{
 		pelvis = world[3].xyz;
+		if (character.world_frame != FRAME_NUMBER)
+		{
+			character.previous = character.world[3].xyz;
+			character.previous_frame = character.world_frame;
+		}
 		character.world = world;
 		character.world_frame = FRAME_NUMBER;
 	}
 	else if (!reference_drawn)
 	{
-		// a reference drawn this frame put the pelvis exactly where it is; else where its last draw put it
+		// a reference drawn this frame put the pelvis exactly where it is; else where its last draws put it
 		known = FRAME_NUMBER - character.world_frame <= RECENT;
+		pelvis = expected_pelvis();
 	}
 	return known;
 }

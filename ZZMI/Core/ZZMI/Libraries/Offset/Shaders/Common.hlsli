@@ -20,6 +20,9 @@ struct CharacterRecord
 	// the reference's object->world (rows 0-3, row vectors) as of its last draw, and the frame
 	row_major float4x4 world;
 	float world_frame;
+	// the translation of the draw before it, and its frame
+	float3 previous;
+	float previous_frame;
 };
 
 // one per part
