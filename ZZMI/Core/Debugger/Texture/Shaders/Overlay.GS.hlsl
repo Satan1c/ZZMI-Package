@@ -42,10 +42,10 @@
 // a quad's mode: the plate, a glyph in font -1-<index>, or the thumbnail
 #define MODE_BG		-10.0
 #define MODE_BG_WARN	-11.0
+#define MODE_THUMB	0.0
 
 // bit n of the mask: the game's pixel shader does not declare ps-tn
 #define UNDECLARED_BIT	1u
-#define MODE_THUMB	0.0
 
 // records in FormatNames.txt, names in DXGI_FORMAT order
 #define FMT_STRIDE	32
@@ -210,6 +210,11 @@ OverlayState load_state()
 	state.range			= uint2(range_row.xy);
 	state.undeclared	= (uint)range_row.z;
 	return state;
+}
+
+bool is_undeclared(OverlayState state, uint slot)
+{
+	return ((state.undeclared >> slot) & UNDECLARED_BIT) != 0;
 }
 
 float2 get_char_dimensions(uint char_code)
@@ -717,7 +722,7 @@ void main(point VSToGS input[1], inout TriangleStream<GSToPS> ostream)
 
 	if (part == 0)
 	{
-		bool undeclared = ((state.undeclared >> info.slot) & UNDECLARED_BIT) != 0;
+		bool undeclared = is_undeclared(state, info.slot);
 		emit_cell_plate(grid, cell_x, cell_y, undeclared, ostream);
 		return;
 	}
@@ -730,7 +735,7 @@ void main(point VSToGS input[1], inout TriangleStream<GSToPS> ostream)
 		emit_char('t', ostream);
 		emit_uint(info.slot, ostream);
 
-		if (((state.undeclared >> info.slot) & UNDECLARED_BIT) != 0)
+		if (is_undeclared(state, info.slot))
 		{
 			emit_char(' ', ostream);
 			emit_char('!', ostream);
