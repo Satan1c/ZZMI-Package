@@ -1,18 +1,14 @@
-// a bone's matrix and its algebra, for Character and MergedSkeleton.
+// a bone's matrix and its algebra, for MergedSkeleton and Offset.
 #ifndef BONES_HLSLI
 #define BONES_HLSLI
 
 // values computed different ways (an inverse, a product) never come out bit-equal;
 // two count as one when they differ by less than this (metres for translations).
 #define TOLERANCE		1e-3
-// frames a component may go without an SO pass before it counts as gone:
-// frame_number can advance by more than one between two drawn frames
+// frames a component may go without an SO pass before it counts as gone: frame_number can advance by more than one between two drawn frames
 #define RECENT			4
-// bones in a skinning palette
-#define MAX_BONES		1024
 
 // what the last search for a bone pair two components share found
-#define SEARCH_NEVER	0
 #define SEARCH_FOUND	1
 #define SEARCH_NONE		2
 
@@ -62,17 +58,10 @@ Affine inverse_affine(Affine affine)
 	return inverse;
 }
 
-// a component is skinned in its root's space, at hip height:
-// the bind's axis swap (z-up to -x) gives the root the third row (-1, 0, 0, 0).
-bool is_root(Affine bone)
-{
-	return all(abs(float4(bone.rotation[2], bone.translation.z) - float4(-1, 0, 0, 0)) < TOLERANCE);
-}
-
 float difference(Affine left, Affine right)
 {
-	float3	rows				= max(abs(left.rotation[0] - right.rotation[0]),	abs(left.rotation[1] - right.rotation[1]));
-	float3	largest				= max(max(rows, abs(left.rotation[2] - right.rotation[2])), abs(left.translation - right.translation));
+	float3	rows	= max(abs(left.rotation[0] - right.rotation[0]), abs(left.rotation[1] - right.rotation[1]));
+	float3	largest	= max(max(rows, abs(left.rotation[2] - right.rotation[2])), abs(left.translation - right.translation));
 	return max(largest.x, max(largest.y, largest.z));
 }
 

@@ -1,6 +1,5 @@
 // copies a component's palette into its character's store at its merged indices.
-// it owns the indices up to the next component's first, as far as its palette goes,
-// so a larger palette never overwrites a neighbour.
+// it owns the indices up to the next component's first, as far as its palette goes, so a larger palette never overwrites a neighbour.
 // the first copy in a frame keeps the previous pose.
 #include "Common.hlsli"
 
@@ -9,16 +8,16 @@ RWStructuredBuffer<StoredBone>	store	: register(u0);
 
 Texture1D<float4> IniParams : register(t120);
 
-#define local_index		((uint)IniParams[0].x)
-#define frame_number	IniParams[0].y
-#define first_copy		IniParams[0].z
+#define LOCAL_INDEX		((uint)IniParams[0].x)
+#define FRAME_NUMBER	IniParams[0].y
+#define FIRST_COPY		IniParams[0].z
 
 uint owned_bones(Part part)
 {
 	uint next = MAX_BONES;
 	for (uint component = 0; component < MAX_COMPONENTS; component++)
 	{
-		if (component != local_index && g_parts[component].valid == 1 && g_parts[component].first > part.first)
+		if (component != LOCAL_INDEX && g_parts[component].valid == 1 && g_parts[component].first > part.first)
 		{
 			next = min(next, g_parts[component].first);
 		}
@@ -32,13 +31,13 @@ void main(uint3 tid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 {
 	load_table(group_index, false);
 
-	Part	part	= g_parts[local_index];
+	Part	part	= g_parts[LOCAL_INDEX];
 	uint	count	= owned_bones(part);
 	uint	bone	= tid.x;
 	if (bone == 0)
 	{
-		table[local_index].part.count = count;
-		table[local_index].part.frame = frame_number;
+		table[LOCAL_INDEX].part.count = count;
+		table[LOCAL_INDEX].part.frame = FRAME_NUMBER;
 	}
 
 	if (bone >= count)
@@ -47,7 +46,7 @@ void main(uint3 tid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 	}
 
 	uint merged = part.first + bone;
-	if (first_copy)
+	if (FIRST_COPY)
 	{
 		store[merged].previous = store[merged].posed;
 	}

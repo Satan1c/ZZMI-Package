@@ -1,7 +1,5 @@
-// for every component the consumer's mesh borrows from:
-// the relation from its space into the consumer's, as of its last SO pass (see Pairs.hlsli).
-// groups past the components relate to the anchor instead,
-// for components sharing at most one bone with the consumer.
+// for every component the consumer's mesh borrows from: the relation from its space into the consumer's, as of its last SO pass (see Pairs.hlsli).
+// groups past the components relate to the anchor instead, for components sharing at most one bone with the consumer.
 // when only one of the two was skinned this frame, its previous pose pairs with the other's.
 #include "Common.hlsli"
 #include "../../Character/Shaders/Pairs.hlsli"
@@ -10,11 +8,9 @@ StructuredBuffer<StoredBone> store : register(t0);
 
 Texture1D<float4> IniParams : register(t120);
 
-#define consumer		((uint)IniParams[0].x)
-#define components		min((uint)IniParams[0].y, MAX_COMPONENTS)
-#define frame_number	IniParams[0].z
-
-groupshared bool g_used[MAX_COMPONENTS];
+#define CONSUMER		((uint)IniParams[0].x)
+#define COMPONENTS		((uint)IniParams[0].y)
+#define FRAME_NUMBER	IniParams[0].z
 
 // where the component's and the target's bones are in store, and whether as posed the pass before
 static uint	s_first;
@@ -26,13 +22,9 @@ Affine stored_pose(uint merged, bool previous)
 {
 	Affine pose;
 	if (previous)
-	{
 		pose = store[merged].previous;
-	}
 	else
-	{
 		pose = store[merged].posed;
-	}
 	return pose;
 }
 
@@ -50,13 +42,9 @@ Affine target_bone_at(uint bone)
 void set_path(uint component, bool anchored, uint path)
 {
 	if (anchored)
-	{
 		table[component].part.anchored = path;
-	}
 	else
-	{
 		table[component].part.related = path;
-	}
 }
 
 void publish(uint component, bool anchored, Affine relation, uint path)
@@ -68,48 +56,20 @@ void publish(uint component, bool anchored, Affine relation, uint path)
 	set_path(component, anchored, path);
 }
 
-// whether the consumer borrows from any component; all threads take part
-bool borrows_any(uint group_index)
-{
-	if (group_index < MAX_COMPONENTS)
-	{
-		g_used[group_index] = group_index != consumer && g_parts[group_index].valid == 1 && uses(consumer, group_index);
-	}
-
-	GroupMemoryBarrierWithGroupSync();
-
-	bool borrows = false;
-	for (uint component = 0; component < MAX_COMPONENTS; component++)
-	{
-		borrows = borrows || g_used[component];
-	}
-
-	return borrows;
-}
-
 // the consumer's own relation to the anchor serves every component reached through it
 bool unneeded_component(uint component, uint target, uint anchor, bool anchored, bool borrows)
 {
-	bool used = g_used[component];
+	bool used = g_borrowed[component];
 	if (g_parts[component].valid != 1 || component == target)
 	{
 		return true;
 	}
 
-	return anchored ? anchor == consumer || !used : !used && !(component == anchor && borrows);
+	return anchored ? anchor == CONSUMER || !used : !used && !(component == anchor && borrows);
 }
 
-struct Outcome
-{
-	bool	keep;
-	bool	search;
-	bool	searched;
-	bool	found;
-	uint2	pair;
-};
-
-// what this frame's kept pair or search leaves for the next, and the relation it publishes
-void record(uint component, uint target, bool anchored, bool unneeded, Pairing pairing, Outcome o)
+// what this frame's search leaves for the next, and the relation it publishes
+void record(uint component, uint target, bool anchored, bool unneeded, Pairing pairing, bool latched, bool search, bool searched, bool found, uint2 pair)
 {
 	if (unneeded)
 	{
@@ -118,23 +78,17 @@ void record(uint component, uint target, bool anchored, bool unneeded, Pairing p
 		return;
 	}
 
-	if (o.search && o.searched)
+	if (latched)
 	{
-		pairing = searched_pairing(pairing, o.found, o.pair);
-	}
-	else if (!o.search)
-	{
-		pairing.wait = pairing.wait - 1;
+		publish(component, anchored, pairing.relation, PATH_SHARED);
+		return;
 	}
 
-	if (o.keep || o.found)
+	pairing = after_search(pairing, search, searched, found, pair);
+
+	if (found)
 	{
-		pairing = found_pair(pairing, o.found ? o.pair : pairing.bones);
 		publish(component, anchored, pairing.relation, PATH_SHARED);
-	}
-	else if (pairing.related == 1)
-	{
-		publish(component, anchored, pairing.relation, PATH_EARLIER);
 	}
 	else
 	{
@@ -149,12 +103,12 @@ void main(uint3 gid : SV_GroupID, uint group_index : SV_GroupIndex)
 {
 	// no early returns before the barriers: fxc rejects a sync after a data-dependent one
 	load_table(group_index, false);
-	bool borrows = borrows_any(group_index);
+	bool borrows = borrows_any(group_index, CONSUMER);
 
-	bool	anchored	= gid.x >= components;
-	uint	component	= anchored ? gid.x - components : gid.x;
+	bool	anchored	= gid.x >= COMPONENTS;
+	uint	component	= anchored ? gid.x - COMPONENTS : gid.x;
 	uint	anchor		= anchor_index();
-	uint	target		= anchored ? anchor : consumer;
+	uint	target		= anchored ? anchor : CONSUMER;
 
 	Part	self			= g_parts[component];
 	Part	other			= g_parts[target];
@@ -162,8 +116,8 @@ void main(uint3 gid : SV_GroupID, uint group_index : SV_GroupIndex)
 	uint	bones			= unneeded ? 0 : self.count;
 	uint	target_bones	= unneeded ? 0 : other.count;
 
-	bool fresh = self.frame == frame_number;
-	bool target_fresh = other.frame == frame_number;
+	bool fresh = self.frame == FRAME_NUMBER;
+	bool target_fresh = other.frame == FRAME_NUMBER;
 
 	s_first = self.first;
 	s_previous = fresh && !target_fresh;
@@ -172,19 +126,17 @@ void main(uint3 gid : SV_GroupID, uint group_index : SV_GroupIndex)
 	load_translations(group_index, bones, target_bones);
 
 	Pairing	pairing	= table[component].pairs[target];
-	bool	usable	= !unneeded && pairing.search == SEARCH_FOUND && pairing.bones.x < bones && pairing.bones.y < target_bones;
-	bool	keep	= holds(group_index, pairing, usable, bones, target_bones);
+	// a solved relation is reused as it is, never voted for again
+	bool	latched	= !unneeded && pairing.related == 1;
 
-	// a component not skinned lately (another outfit sharing the consumer) cannot match:
-	// the relation found before stands in until it is skinned again.
-	bool	current	= frame_number - self.frame <= RECENT && frame_number - other.frame <= RECENT;
+	// a component not skinned lately (another outfit sharing the consumer) cannot match: it is not searched until it is skinned again.
+	bool	current	= FRAME_NUMBER - self.frame <= RECENT && FRAME_NUMBER - other.frame <= RECENT;
 	uint2	pair;
-	bool	search	= !unneeded && current && !keep && may_search(pairing);
+	bool	search	= !unneeded && !latched && current && may_search(pairing);
 	bool	found	= search_pair(group_index, search, bones, target_bones, pair);
 
 	if (group_index == 0)
 	{
-		Outcome outcome = { keep, search, bones * target_bones > 0, found, pair };
-		record(component, target, anchored, unneeded, pairing, outcome);
+		record(component, target, anchored, unneeded, pairing, latched, search, bones * target_bones > 0, found, pair);
 	}
 }

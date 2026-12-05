@@ -3,10 +3,10 @@
 // a shared bone's two matrices give F = M_target * M_source^-1, which maps every other shared bone onto its counterpart too,
 // so the pair whose F matches the most bones is kept while it still matches.
 //
-// needs Bones.hlsli and Pairing.hlsli.
+// needs Bones.hlsli, Game.hlsli and Pairing.hlsli.
 // the includer defines source_bone and target_bone_at.
 
-// a search runs in one group of this many threads
+// a search runs in one group of this many threads; Place and Relate take it for their numthreads
 #define THREADS			256
 // bones at one spot (twist bones, copies) agree in any component, so do not vote
 #define DISTINCT		0.01
@@ -118,9 +118,9 @@ void most_votes(uint group_index, uint votes, uint2 pair)
 }
 
 // the pair at the least distance ends up at 0
-void nearest(uint group_index, float distance, uint2 pair)
+void nearest(uint group_index, float pair_distance, uint2 pair)
 {
-	g_distance[group_index] = distance;
+	g_distance[group_index] = pair_distance;
 	g_pair[group_index] = pair;
 	GroupMemoryBarrierWithGroupSync();
 	[unroll]
@@ -148,8 +148,7 @@ bool holds(uint group_index, Pairing pairing, bool usable, uint bones, uint targ
 	return sum_votes(group_index, votes) > 0;
 }
 
-// the pair most bones agree with, if any; all threads take part.
-// a component's root is not always in the other's palette:
+// the pair most bones agree with, if any; all threads take part. a component's root is not always in the other's palette:
 // a root on either side finds the same pairs as trying all, for a fraction of the cost.
 bool search_pair(uint group_index, bool search, uint bones, uint target_bones, out uint2 pair)
 {
@@ -188,5 +187,25 @@ Pairing found_pair(Pairing pairing, uint2 pair)
 	pairing.bones = pair;
 	pairing.related = 1;
 	pairing.relation = relation_between(pair.x, pair.y);
+	return pairing;
+}
+
+// the pairing after this frame's search: its outcome recorded, or a frame off the wait when none ran; a found pair becomes the kept one
+Pairing after_search(Pairing pairing, bool search, bool searched, bool found, uint2 pair)
+{
+	if (search && searched)
+	{
+		pairing = searched_pairing(pairing, found, pair);
+	}
+	else if (!search)
+	{
+		pairing.wait = pairing.wait - 1;
+	}
+
+	if (found)
+	{
+		pairing = found_pair(pairing, pair);
+	}
+
 	return pairing;
 }

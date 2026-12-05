@@ -1,5 +1,5 @@
-// builds the consumer's merged palette: each merged index holds its owner's bone,
-// as the game posed it, in the consumer's space, or zero where no relation is known.
+// builds the consumer's merged palette:
+// each merged index holds its owner's bone, as the game posed it, in the consumer's space, or zero where no relation is known.
 // a component not skinned lately (another outfit's) lends nothing.
 #include "Common.hlsli"
 
@@ -8,8 +8,8 @@ RWBuffer<float4>				palette_buffer	: register(u0);
 
 Texture1D<float4> IniParams : register(t120);
 
-#define consumer		((uint)IniParams[0].x)
-#define frame_number	IniParams[0].z
+#define CONSUMER		((uint)IniParams[0].x)
+#define FRAME_NUMBER	IniParams[0].z
 
 uint owner_component(uint merged)
 {
@@ -29,12 +29,12 @@ uint owner_component(uint merged)
 // how the owner's bone reaches the consumer, if it does
 uint owner_path(uint owner, uint anchor)
 {
-	if (owner == consumer)
+	if (owner == CONSUMER)
 	{
 		return PATH_SELF;
 	}
 
-	if (owner < MAX_COMPONENTS && frame_number - g_parts[owner].frame <= RECENT)
+	if (owner < MAX_COMPONENTS && FRAME_NUMBER - g_parts[owner].frame <= RECENT)
 	{
 		return path_kind(owner, anchor);
 	}
@@ -63,7 +63,7 @@ void main(uint3 tid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 	}
 
 	Affine bone = store[merged].posed;
-	if (owner != consumer)
+	if (owner != CONSUMER)
 	{
 		bone = compose(related_space(owner, anchor, path), bone);
 	}

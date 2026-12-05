@@ -1,10 +1,10 @@
 // ZZZ: how the game lays out what the libraries' shaders read.
-// another game gets its own Game folder, with this file and Game.ini.
-// needs Bones.hlsli first.
+// another game gets its own Game folder, with this file and Game.ini; needs Bones.hlsli first.
 #ifndef GAME_HLSLI
 #define GAME_HLSLI
 
 // the skinning shader's palette: float4x3 bones[1024], three float4 rows a bone
+#define MAX_BONES		1024
 #define BONE_ROWS		3
 // a vertex's blend: its float weights, then as many uint bone indices
 #define INFLUENCES		4
@@ -47,6 +47,12 @@ uint palette_bones(Buffer<float4> palette)
 	uint rows;
 	palette.GetDimensions(rows);
 	return min(rows / BONE_ROWS, MAX_BONES);
+}
+
+// a component is skinned in its root's space, at hip height: the bind's axis swap (z-up to -x) gives the root the third row (-1, 0, 0, 0).
+bool is_root(Affine bone)
+{
+	return all(abs(float4(bone.rotation[2], bone.translation.z) - float4(-1, 0, 0, 0)) < TOLERANCE);
 }
 
 // a root translates to the floor point under it: its rest height is along x
