@@ -3,7 +3,7 @@
 // a component not skinned lately (another outfit's) lends nothing.
 #include "Common.hlsli"
 
-StructuredBuffer<StoredBone>	store			: register(t0);
+ByteAddressBuffer				store			: register(t0);
 RWBuffer<float4>				palette_buffer	: register(u0);
 
 Texture1D<float4> IniParams : register(t120);
@@ -62,7 +62,7 @@ void main(uint3 tid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 		return;
 	}
 
-	Affine bone = store[merged].posed;
+	Affine bone = load_affine(store, stored_address(merged) + STORED_POSED);
 	if (owner != CONSUMER)
 	{
 		bone = compose(related_space(owner, anchor, path), bone);

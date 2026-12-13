@@ -14,6 +14,16 @@ struct StoredBone
 	Affine	previous;
 };
 
+// the store in a raw buffer, as a structured one packed it: one StoredBone per merged index
+#define STORED_POSED		0
+#define STORED_PREVIOUS		AFFINE_STRIDE
+#define STORED_STRIDE		(2 * AFFINE_STRIDE)
+
+uint stored_address(uint merged)
+{
+	return merged * STORED_STRIDE;
+}
+
 // how a component reached the consumer; an external reader depends on these values
 #define PATH_NONE		0
 // through shared bones, as solved once
@@ -37,6 +47,32 @@ struct Part
 	float	frame;
 };
 
+// a Part in a raw buffer, tightly packed in declaration order
+#define PART_FIRST		0
+#define PART_COUNT		4
+#define PART_SIZE		8
+#define PART_VALID		12
+#define PART_RELATED	16
+#define PART_ANCHORED	20
+#define PART_FRAME		24
+#define PART_STRIDE		28
+
+Part load_part(RWByteAddressBuffer buffer, uint address)
+{
+	uint4 head = buffer.Load4(address + PART_FIRST);
+	uint3 tail = buffer.Load3(address + PART_RELATED);
+
+	Part part;
+	part.first = head.x;
+	part.count = head.y;
+	part.size = head.z;
+	part.valid = head.w;
+	part.related = tail.x;
+	part.anchored = tail.y;
+	part.frame = asfloat(tail.z);
+	return part;
+}
+
 struct Entry
 {
 	Part	part;
@@ -49,7 +85,35 @@ struct Entry
 	Affine	to_anchor;
 };
 
-RWStructuredBuffer<Entry> table : register(u1);
+// the table in a raw buffer, as a structured one packed it: one Entry per local index
+#define ENTRY_PART			0
+#define ENTRY_PAIRS			PART_STRIDE
+#define ENTRY_USED			(ENTRY_PAIRS + MAX_COMPONENTS * PAIRING_STRIDE)
+#define ENTRY_TO_CONSUMER	(ENTRY_USED + MAX_BONES / 32 * 4)
+#define ENTRY_TO_ANCHOR		(ENTRY_TO_CONSUMER + AFFINE_STRIDE)
+#define ENTRY_STRIDE		(ENTRY_TO_ANCHOR + AFFINE_STRIDE)
+
+RWByteAddressBuffer table : register(u1);
+
+uint entry_address(uint component)
+{
+	return component * ENTRY_STRIDE;
+}
+
+uint part_address(uint component, uint field)
+{
+	return entry_address(component) + ENTRY_PART + field;
+}
+
+uint pairing_address(uint component, uint target)
+{
+	return entry_address(component) + ENTRY_PAIRS + target * PAIRING_STRIDE;
+}
+
+uint used_address(uint component, uint word)
+{
+	return entry_address(component) + ENTRY_USED + word * 4;
+}
 
 // loaded once per group
 groupshared Part	g_parts[MAX_COMPONENTS];
@@ -62,11 +126,12 @@ void load_table(uint group_index, bool relations)
 {
 	if (group_index < MAX_COMPONENTS)
 	{
-		g_parts[group_index] = table[group_index].part;
+		uint entry = entry_address(group_index);
+		g_parts[group_index] = load_part(table, entry + ENTRY_PART);
 		if (relations)
 		{
-			g_to_consumer[group_index] = table[group_index].to_consumer;
-			g_to_anchor[group_index] = table[group_index].to_anchor;
+			g_to_consumer[group_index] = load_affine(table, entry + ENTRY_TO_CONSUMER);
+			g_to_anchor[group_index] = load_affine(table, entry + ENTRY_TO_ANCHOR);
 		}
 	}
 
@@ -99,7 +164,7 @@ bool uses(uint consumer, uint component)
 	{
 		uint bits = min(32 - bone % 32, end - bone);
 		uint mask = bits == 32 ? ALL_BITS : (1u << bits) - 1;
-		if ((table[consumer].used[bone / 32] >> (bone % 32)) & mask)
+		if ((table.Load(used_address(consumer, bone / 32)) >> (bone % 32)) & mask)
 		{
 			return true;
 		}

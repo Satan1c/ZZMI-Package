@@ -27,6 +27,43 @@ Affine identity_affine()
 	return identity;
 }
 
+// an Affine in a raw buffer, as a structured buffer packs it: three rotation rows, then the translation
+#define AFFINE_ROW_BYTES	12
+#define AFFINE_TRANSLATION	36
+#define AFFINE_STRIDE		48
+
+Affine load_affine(ByteAddressBuffer buffer, uint address)
+{
+	Affine affine;
+	affine.rotation = float3x3(
+		asfloat(buffer.Load3(address)),
+		asfloat(buffer.Load3(address + AFFINE_ROW_BYTES)),
+		asfloat(buffer.Load3(address + 2 * AFFINE_ROW_BYTES))
+	);
+	affine.translation = asfloat(buffer.Load3(address + AFFINE_TRANSLATION));
+	return affine;
+}
+
+Affine load_affine(RWByteAddressBuffer buffer, uint address)
+{
+	Affine affine;
+	affine.rotation = float3x3(
+		asfloat(buffer.Load3(address)),
+		asfloat(buffer.Load3(address + AFFINE_ROW_BYTES)),
+		asfloat(buffer.Load3(address + 2 * AFFINE_ROW_BYTES))
+	);
+	affine.translation = asfloat(buffer.Load3(address + AFFINE_TRANSLATION));
+	return affine;
+}
+
+void store_affine(RWByteAddressBuffer buffer, uint address, Affine affine)
+{
+	buffer.Store3(address, asuint(affine.rotation[0]));
+	buffer.Store3(address + AFFINE_ROW_BYTES, asuint(affine.rotation[1]));
+	buffer.Store3(address + 2 * AFFINE_ROW_BYTES, asuint(affine.rotation[2]));
+	buffer.Store3(address + AFFINE_TRANSLATION, asuint(affine.translation));
+}
+
 float3 apply(Affine affine, float3 p)
 {
 	return mul(affine.rotation, p) + affine.translation;

@@ -4,7 +4,7 @@
 #include "Common.hlsli"
 
 Buffer<float4>					posed	: register(t0);
-RWStructuredBuffer<StoredBone>	store	: register(u0);
+RWByteAddressBuffer				store	: register(u0);
 
 Texture1D<float4> IniParams : register(t120);
 
@@ -36,8 +36,8 @@ void main(uint3 tid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 	uint	bone	= tid.x;
 	if (bone == 0)
 	{
-		table[LOCAL_INDEX].part.count = count;
-		table[LOCAL_INDEX].part.frame = FRAME_NUMBER;
+		table.Store(part_address(LOCAL_INDEX, PART_COUNT), count);
+		table.Store(part_address(LOCAL_INDEX, PART_FRAME), asuint(FRAME_NUMBER));
 	}
 
 	if (bone >= count)
@@ -45,11 +45,11 @@ void main(uint3 tid : SV_DispatchThreadID, uint group_index : SV_GroupIndex)
 		return;
 	}
 
-	uint merged = part.first + bone;
+	uint address = stored_address(part.first + bone);
 	if (FIRST_COPY)
 	{
-		store[merged].previous = store[merged].posed;
+		store_affine(store, address + STORED_PREVIOUS, load_affine(store, address + STORED_POSED));
 	}
 
-	store[merged].posed = load_bone(posed, bone);
+	store_affine(store, address + STORED_POSED, load_bone(posed, bone));
 }

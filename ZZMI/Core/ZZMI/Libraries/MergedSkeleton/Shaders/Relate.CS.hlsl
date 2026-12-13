@@ -4,7 +4,7 @@
 #include "Common.hlsli"
 #include "../../Character/Shaders/Pairs.hlsli"
 
-StructuredBuffer<StoredBone> store : register(t0);
+ByteAddressBuffer store : register(t0);
 
 Texture1D<float4> IniParams : register(t120);
 
@@ -22,9 +22,9 @@ Affine stored_pose(uint merged, bool previous)
 {
 	Affine pose;
 	if (previous)
-		pose = store[merged].previous;
+		pose = load_affine(store, stored_address(merged) + STORED_PREVIOUS);
 	else
-		pose = store[merged].posed;
+		pose = load_affine(store, stored_address(merged) + STORED_POSED);
 	return pose;
 }
 
@@ -42,17 +42,17 @@ Affine target_bone_at(uint bone)
 void set_path(uint component, bool anchored, uint path)
 {
 	if (anchored)
-		table[component].part.anchored = path;
+		table.Store(part_address(component, PART_ANCHORED), path);
 	else
-		table[component].part.related = path;
+		table.Store(part_address(component, PART_RELATED), path);
 }
 
 void publish(uint component, bool anchored, Affine relation, uint path)
 {
 	if (anchored)
-		table[component].to_anchor = relation;
+		store_affine(table, entry_address(component) + ENTRY_TO_ANCHOR, relation);
 	else
-		table[component].to_consumer = relation;
+		store_affine(table, entry_address(component) + ENTRY_TO_CONSUMER, relation);
 	set_path(component, anchored, path);
 }
 
@@ -92,7 +92,7 @@ void record(uint component, uint target, bool anchored, bool unneeded, Pairing p
 
 	if (latched)
 	{
-		table[component].pairs[target] = pairing;
+		store_pairing(table, pairing_address(component, target), pairing);
 		publish(component, anchored, pairing.relation, PATH_SHARED);
 		return;
 	}
@@ -108,7 +108,7 @@ void record(uint component, uint target, bool anchored, bool unneeded, Pairing p
 		set_path(component, anchored, PATH_NONE);
 	}
 
-	table[component].pairs[target] = pairing;
+	store_pairing(table, pairing_address(component, target), pairing);
 }
 
 [numthreads(THREADS, 1, 1)]
@@ -138,7 +138,7 @@ void main(uint3 gid : SV_GroupID, uint group_index : SV_GroupIndex)
 	s_target_previous = target_fresh && !fresh;
 	load_translations(group_index, bones, target_bones);
 
-	Pairing	pairing	= table[component].pairs[target];
+	Pairing	pairing	= load_pairing(table, pairing_address(component, target));
 	// a solved pair is kept as it is, never voted for again
 	bool	latched	= !unneeded && pairing.related == 1;
 

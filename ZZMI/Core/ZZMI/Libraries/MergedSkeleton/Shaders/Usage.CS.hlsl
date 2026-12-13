@@ -48,6 +48,6 @@ void main(uint group_index : SV_GroupIndex)
 
 	if (group_index < WORDS)
 	{
-		table[LOCAL_INDEX].used[group_index] = g_used[group_index];
+		table.Store(used_address(LOCAL_INDEX, group_index), g_used[group_index]);
 	}
 }

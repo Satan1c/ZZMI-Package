@@ -24,6 +24,37 @@ struct Pairing
 	Affine	relation;
 };
 
+// a Pairing in a raw buffer, tightly packed in declaration order
+#define PAIRING_SEARCH		0
+#define PAIRING_BONES		4
+#define PAIRING_WAIT		12
+#define PAIRING_FAILURES	16
+#define PAIRING_RELATED		20
+#define PAIRING_RELATION	24
+#define PAIRING_STRIDE		72
+
+Pairing load_pairing(RWByteAddressBuffer buffer, uint address)
+{
+	Pairing pairing;
+	pairing.search = buffer.Load(address + PAIRING_SEARCH);
+	pairing.bones = buffer.Load2(address + PAIRING_BONES);
+	pairing.wait = asint(buffer.Load(address + PAIRING_WAIT));
+	pairing.failures = buffer.Load(address + PAIRING_FAILURES);
+	pairing.related = buffer.Load(address + PAIRING_RELATED);
+	pairing.relation = load_affine(buffer, address + PAIRING_RELATION);
+	return pairing;
+}
+
+void store_pairing(RWByteAddressBuffer buffer, uint address, Pairing pairing)
+{
+	buffer.Store(address + PAIRING_SEARCH, pairing.search);
+	buffer.Store2(address + PAIRING_BONES, pairing.bones);
+	buffer.Store(address + PAIRING_WAIT, asuint(pairing.wait));
+	buffer.Store(address + PAIRING_FAILURES, pairing.failures);
+	buffer.Store(address + PAIRING_RELATED, pairing.related);
+	store_affine(buffer, address + PAIRING_RELATION, pairing.relation);
+}
+
 // not while a failed search waits, nor once it gave up without ever finding a pair
 bool may_search(Pairing pairing)
 {
