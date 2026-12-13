@@ -2,7 +2,7 @@
 #include "Common.hlsli"
 
 Buffer<float4> Bones : register(t0);
-RWStructuredBuffer<CharacterRecord> CharacterRecords : register(u1);
+RWByteAddressBuffer CharacterRecords : register(u1);
 
 Texture1D<float4> IniParams : register(t120);
 
@@ -10,14 +10,12 @@ Texture1D<float4> IniParams : register(t120);
 // 1 when the character's reference is no longer skinned
 #define REFERENCE_GONE	IniParams[0].y
 
-#define character		CharacterRecords[0]
-
 [numthreads(1, 1, 1)]
 void main()
 {
 	if (REFERENCE_GONE > 0.5)
 	{
-		character.reference = 0;
+		store_float(CharacterRecords, CHARACTER_REFERENCE, 0);
 	}
 
 	uint bones = palette_bones(Bones);
@@ -30,11 +28,12 @@ void main()
 		}
 
 		// roots within TOLERANCE are one height: the current reference stays
-		bool lower = rest_height(root) < character.root_height - TOLERANCE;
-		if (character.reference == 0 || character.reference == COMPONENT_ID || lower)
+		float reference = load_float(CharacterRecords, CHARACTER_REFERENCE);
+		bool lower = rest_height(root) < load_float(CharacterRecords, CHARACTER_ROOT_HEIGHT) - TOLERANCE;
+		if (reference == 0 || reference == COMPONENT_ID || lower)
 		{
-			character.reference = COMPONENT_ID;
-			character.root_height = rest_height(root);
+			store_float(CharacterRecords, CHARACTER_REFERENCE, COMPONENT_ID);
+			store_float(CharacterRecords, CHARACTER_ROOT_HEIGHT, rest_height(root));
 		}
 		break;
 	}

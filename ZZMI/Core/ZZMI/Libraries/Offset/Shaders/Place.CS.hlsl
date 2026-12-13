@@ -8,8 +8,8 @@
 // this frame's palettes: the part's, and the reference's
 Buffer<float4> Bones : register(t0);
 Buffer<float4> ReferenceBones : register(t1);
-RWStructuredBuffer<CharacterRecord> CharacterRecords : register(u1);
-RWStructuredBuffer<ComponentRecord> ComponentRecords : register(u2);
+RWByteAddressBuffer CharacterRecords : register(u1);
+RWByteAddressBuffer ComponentRecords : register(u2);
 
 Texture1D<float4> IniParams : register(t120);
 
@@ -21,9 +21,6 @@ Texture1D<float4> IniParams : register(t120);
 #define FRAME_NUMBER	IniParams[1].x
 // 1 when ReferenceBones is the reference's palette of this frame
 #define REFERENCE_FRESH	IniParams[1].y
-
-#define character		CharacterRecords[0]
-#define component		ComponentRecords[0]
 
 #define UNSET			-1000
 // a part sharing one bone takes the pair whose relation is within this of the draw matrices'
@@ -98,9 +95,9 @@ void record(Pairing pairing, uint reference, bool single, bool keep, bool search
 		pairing = found_pair(pairing, pairing.bones);
 	}
 
-	component.pairing = pairing;
-	component.paired = reference;
-	component.single = found ? 0 : picked ? 1 : single;
+	store_pairing(ComponentRecords, COMPONENT_PAIRING, pairing);
+	ComponentRecords.Store(COMPONENT_PAIRED, reference);
+	ComponentRecords.Store(COMPONENT_SINGLE, found ? 0 : picked ? 1 : single);
 }
 
 // the relation to the reference from this frame's palettes:
@@ -108,20 +105,20 @@ void record(Pairing pairing, uint reference, bool single, bool keep, bool search
 void relate_pairs(uint group_index, bool through_world, Affine world_relation, float tolerance)
 {
 	// no early returns before the barriers: fxc rejects a sync after a data-dependent one
-	uint reference = (uint)character.reference;
+	uint reference = (uint)load_float(CharacterRecords, CHARACTER_REFERENCE);
 	bool relate = reference != 0 && reference != (uint)COMPONENT_ID && REFERENCE_FRESH > 0.5;
 	uint bones = relate ? palette_bones(Bones) : 0;
 	uint reference_bones = relate ? palette_bones(ReferenceBones) : 0;
 	load_translations(group_index, bones, reference_bones);
 
 	// a new reference starts over
-	bool paired = relate && component.paired == reference;
+	bool paired = relate && ComponentRecords.Load(COMPONENT_PAIRED) == reference;
 	Pairing pairing = (Pairing)0;
 	if (paired)
 	{
-		pairing = component.pairing;
+		pairing = load_pairing(ComponentRecords, COMPONENT_PAIRING);
 	}
-	bool single = paired && component.single == 1;
+	bool single = paired && ComponentRecords.Load(COMPONENT_SINGLE) == 1;
 	bool usable = pairing.search == SEARCH_FOUND && pairing.bones.x < bones && pairing.bones.y < reference_bones;
 
 	// a single bone has no others to vote for it: it holds while the draw matrices agree
@@ -148,24 +145,24 @@ void settings(out float scale, out float offset, out float hips)
 	bool own_scale = SCALE_RAW > 0;
 	bool own_offset = OFFSET_RAW > UNSET;
 	bool own_hips = HIPS_RAW >= 0;
-	character_settings(character, scale, offset, hips);
+	character_settings(load_character(CharacterRecords), scale, offset, hips);
 
 	if (own_scale)
 	{
 		scale = SCALE_RAW;
-		character.scale = scale;
+		store_float(CharacterRecords, CHARACTER_SCALE, scale);
 	}
 	if (own_offset)
 	{
 		offset = OFFSET_RAW;
-		character.offset = offset;
-		character.offset_set = 1;
+		store_float(CharacterRecords, CHARACTER_OFFSET, offset);
+		CharacterRecords.Store(CHARACTER_OFFSET_SET, 1);
 	}
 	if (own_hips)
 	{
 		hips = HIPS_RAW;
-		character.hips = hips;
-		character.hips_set = 1;
+		store_float(CharacterRecords, CHARACTER_HIPS, hips);
+		CharacterRecords.Store(CHARACTER_HIPS_SET, 1);
 	}
 }
 
@@ -173,32 +170,35 @@ void settings(out float scale, out float offset, out float hips)
 // a part drawn before the reference would otherwise take last frame's, off by the frame's movement
 float3 expected_pelvis()
 {
-	float3 last = character.world[3].xyz;
-	bool steady = FRAME_NUMBER - character.world_frame == 1 && character.world_frame - character.previous_frame == 1;
-	return steady ? 2 * last - character.previous : last;
+	float3 last = load_float3(CharacterRecords, CHARACTER_ORIGIN);
+	float world_frame = load_float(CharacterRecords, CHARACTER_WORLD_FRAME);
+	float previous_frame = load_float(CharacterRecords, CHARACTER_PREVIOUS_FRAME);
+	bool steady = FRAME_NUMBER - world_frame == 1 && world_frame - previous_frame == 1;
+	return steady ? 2 * last - load_float3(CharacterRecords, CHARACTER_PREVIOUS) : last;
 }
 
 // the reference's pelvis, its object origin, in the world
 bool find_pelvis(bool valid, bool reference_drawn, float4x4 world, out float3 pelvis)
 {
-	bool keeper = (uint)character.reference == (uint)COMPONENT_ID;
+	bool keeper = (uint)load_float(CharacterRecords, CHARACTER_REFERENCE) == (uint)COMPONENT_ID;
 	bool known = true;
-	pelvis = character.world[3].xyz;
+	pelvis = load_float3(CharacterRecords, CHARACTER_ORIGIN);
 	if (valid && keeper)
 	{
 		pelvis = world[3].xyz;
-		if (character.world_frame != FRAME_NUMBER)
+		float world_frame = load_float(CharacterRecords, CHARACTER_WORLD_FRAME);
+		if (world_frame != FRAME_NUMBER)
 		{
-			character.previous = character.world[3].xyz;
-			character.previous_frame = character.world_frame;
+			store_float3(CharacterRecords, CHARACTER_PREVIOUS, load_float3(CharacterRecords, CHARACTER_ORIGIN));
+			store_float(CharacterRecords, CHARACTER_PREVIOUS_FRAME, world_frame);
 		}
-		character.world = world;
-		character.world_frame = FRAME_NUMBER;
+		store_matrix(CharacterRecords, CHARACTER_WORLD, world);
+		store_float(CharacterRecords, CHARACTER_WORLD_FRAME, FRAME_NUMBER);
 	}
 	else if (!reference_drawn)
 	{
 		// a reference drawn this frame put the pelvis exactly where it is; else where its last draws put it
-		known = FRAME_NUMBER - character.world_frame <= RECENT;
+		known = FRAME_NUMBER - load_float(CharacterRecords, CHARACTER_WORLD_FRAME) <= RECENT;
 		pelvis = expected_pelvis();
 	}
 	return known;
@@ -207,7 +207,7 @@ bool find_pelvis(bool valid, bool reference_drawn, float4x4 world, out float3 pe
 // the floor under a pelvis origin, a root's rest height below it
 float rest_floor(float3 pelvis)
 {
-	return dot(pelvis, WORLD_UP) - character.root_height;
+	return dot(pelvis, WORLD_UP) - load_float(CharacterRecords, CHARACTER_ROOT_HEIGHT);
 }
 
 // at scale 1 the pivot term vanishes
@@ -234,10 +234,10 @@ void place(bool ready, float scale, float offset, float hips, float3 pelvis, flo
 	float3 pivot = floor_pivot(pelvis, rest_floor(pelvis), hips);
 	float3 shift = world_shift(scale, offset, hips, pivot, world);
 
-	component.scale_now = ready ? scale : 1;
-	component.shift = ready ? mul(shift, inverse_matrix((float3x3)world)) : 0;
-	component.ready = ready ? 1 : 0;
-	component.pivot = pivot;
+	store_float(ComponentRecords, COMPONENT_SCALE_NOW, ready ? scale : 1);
+	store_float3(ComponentRecords, COMPONENT_SHIFT, ready ? mul(shift, inverse_matrix((float3x3)world)) : 0);
+	ComponentRecords.Store(COMPONENT_READY, ready ? 1 : 0);
+	store_float3(ComponentRecords, COMPONENT_PIVOT, pivot);
 }
 
 [numthreads(THREADS, 1, 1)]
@@ -245,12 +245,13 @@ void main(uint group_index : SV_GroupIndex)
 {
 	float4x4 world = object_to_world();
 	bool valid = is_placement(world);
-	bool reference_drawn = character.world_frame == FRAME_NUMBER;
-	bool through_world = valid && character.reference != 0 && FRAME_NUMBER - character.world_frame <= RECENT;
+	float world_frame = load_float(CharacterRecords, CHARACTER_WORLD_FRAME);
+	bool reference_drawn = world_frame == FRAME_NUMBER;
+	bool through_world = valid && load_float(CharacterRecords, CHARACTER_REFERENCE) != 0 && FRAME_NUMBER - world_frame <= RECENT;
 	Affine world_relation = identity_affine();
 	if (through_world)
 	{
-		world_relation = through_world_relation(world, character.world);
+		world_relation = through_world_relation(world, load_matrix(CharacterRecords, CHARACTER_WORLD));
 	}
 
 	relate_pairs(group_index, through_world, world_relation, reference_drawn ? PICK_EXACT : PICK);
