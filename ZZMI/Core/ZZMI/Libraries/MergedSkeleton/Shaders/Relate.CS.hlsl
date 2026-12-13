@@ -68,6 +68,18 @@ bool unneeded_component(uint component, uint target, uint anchor, bool anchored,
 	return anchored ? anchor == CONSUMER || !used : !used && !(component == anchor && borrows);
 }
 
+// a kept pair's relation follows the pose: its bones move against each other's root spaces.
+// without usable palettes the last good relation stays.
+Pairing refreshed(Pairing pairing, bool usable)
+{
+	if (usable)
+	{
+		pairing.relation = relation_between(pairing.bones.x, pairing.bones.y);
+	}
+
+	return pairing;
+}
+
 // what this frame's search leaves for the next, and the relation it publishes
 void record(uint component, uint target, bool anchored, bool unneeded, Pairing pairing, bool latched, bool search, bool searched, bool found, uint2 pair)
 {
@@ -80,6 +92,7 @@ void record(uint component, uint target, bool anchored, bool unneeded, Pairing p
 
 	if (latched)
 	{
+		table[component].pairs[target] = pairing;
 		publish(component, anchored, pairing.relation, PATH_SHARED);
 		return;
 	}
@@ -126,7 +139,7 @@ void main(uint3 gid : SV_GroupID, uint group_index : SV_GroupIndex)
 	load_translations(group_index, bones, target_bones);
 
 	Pairing	pairing	= table[component].pairs[target];
-	// a solved relation is reused as it is, never voted for again
+	// a solved pair is kept as it is, never voted for again
 	bool	latched	= !unneeded && pairing.related == 1;
 
 	// a component not skinned lately (another outfit sharing the consumer) cannot match: it is not searched until it is skinned again.
@@ -137,6 +150,8 @@ void main(uint3 gid : SV_GroupID, uint group_index : SV_GroupIndex)
 
 	if (group_index == 0)
 	{
+		bool usable = latched && current && pairing.bones.x < bones && pairing.bones.y < target_bones;
+		pairing = refreshed(pairing, usable);
 		record(component, target, anchored, unneeded, pairing, latched, search, bones * target_bones > 0, found, pair);
 	}
 }
