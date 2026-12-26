@@ -24,13 +24,21 @@ cbuffer cb0 : register(b0) { cb0_t cb0[1]; };
 Buffer<uint4> OffsetB : register(t100);
 RWBuffer<float> MultipliersRW : register(u7);
 
+#define NO_ROW 0xFFFFFFFF
+
 [numthreads(1, 1, 1)] void main(uint3 ThreadId : SV_DispatchThreadID) {
   uint len = 0;
   OffsetB.GetDimensions(len);
+
+  // No early exit: with a break in this loop, some AMD GPUs store the multiplier in every row.
+  uint row = NO_ROW;
   for (uint i = 0; i < len; i++) {
     if (cb0[0].offset == OffsetB[i][0] && cb0[0].count == OffsetB[i][1]) {
-      MultipliersRW[i] = cb0[0].multiplier;
-      break;
+      row = min(row, i);
     }
+  }
+
+  if (row < len) {
+    MultipliersRW[row] = cb0[0].multiplier;
   }
 }

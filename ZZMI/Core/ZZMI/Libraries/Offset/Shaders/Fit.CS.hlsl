@@ -19,13 +19,19 @@ void main()
 	}
 
 	uint bones = palette_bones(Bones);
+	// no early exit: a store followed by a break in a loop failed on some AMD GPUs
+	uint first = bones;
 	for (uint b = 0; b < bones; b++)
 	{
-		Affine root = load_bone(Bones, b);
-		if (!is_root(root))
+		if (is_root(load_bone(Bones, b)))
 		{
-			continue;
+			first = min(first, b);
 		}
+	}
+
+	if (first < bones)
+	{
+		Affine root = load_bone(Bones, first);
 
 		// roots within TOLERANCE are one height: the current reference stays
 		float reference = load_float(CharacterRecords, CHARACTER_REFERENCE);
@@ -35,6 +41,5 @@ void main()
 			store_float(CharacterRecords, CHARACTER_REFERENCE, COMPONENT_ID);
 			store_float(CharacterRecords, CHARACTER_ROOT_HEIGHT, rest_height(root));
 		}
-		break;
 	}
 }
