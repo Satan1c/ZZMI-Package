@@ -21,13 +21,19 @@ void main()
 	}
 
 	uint bones = palette_bones(Bones);
+	// no early exit: a store followed by a break in a loop failed on some AMD GPUs
+	uint first = bones;
 	for (uint b = 0; b < bones; b++)
 	{
-		Affine root = load_bone(Bones, b);
-		if (!is_root(root))
+		if (is_root(load_bone(Bones, b)))
 		{
-			continue;
+			first = min(first, b);
 		}
+	}
+
+	if (first < bones)
+	{
+		Affine root = load_bone(Bones, first);
 
 		// roots within TOLERANCE are one height: the current reference stays
 		bool lower = rest_height(root) < character.root_height - TOLERANCE;
@@ -36,6 +42,5 @@ void main()
 			character.reference = COMPONENT_ID;
 			character.root_height = rest_height(root);
 		}
-		break;
 	}
 }

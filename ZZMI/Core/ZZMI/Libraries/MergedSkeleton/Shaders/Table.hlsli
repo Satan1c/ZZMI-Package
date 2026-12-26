@@ -95,19 +95,18 @@ bool uses(uint consumer, uint component)
 {
 	uint bone = g_parts[component].first;
 	uint end = bone + g_parts[component].count;
+	// no early exit: search loops with a second exit failed on some AMD GPUs
+	bool found = false;
 	while (bone < end)
 	{
 		uint bits = min(32 - bone % 32, end - bone);
 		uint mask = bits == 32 ? ALL_BITS : (1u << bits) - 1;
-		if ((table[consumer].used[bone / 32] >> (bone % 32)) & mask)
-		{
-			return true;
-		}
+		found = found || ((table[consumer].used[bone / 32] >> (bone % 32)) & mask) != 0;
 
 		bone += bits;
 	}
 
-	return false;
+	return found;
 }
 
 // whether the consumer borrows from any component; all threads take part

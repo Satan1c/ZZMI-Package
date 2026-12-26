@@ -59,6 +59,8 @@ uint votes_for_relation(Affine relation, uint bones, uint paired_bone, uint targ
 		}
 
 		float3 moved = apply(relation, translation);
+		// no early exit: search loops with a second exit failed on some AMD GPUs
+		uint matched = 0;
 		for (uint target_index = 0; target_index < target_bones; target_index++)
 		{
 			if (any(abs(moved - g_target[target_index]) >= TOLERANCE))
@@ -69,10 +71,11 @@ uint votes_for_relation(Affine relation, uint bones, uint paired_bone, uint targ
 			// rotations only once the translation matches
 			if (difference(compose(relation, source_bone(source_index)), target_bone_at(target_index)) < TOLERANCE)
 			{
-				votes++;
-				break;
+				matched = 1;
 			}
 		}
+
+		votes += matched;
 	}
 
 	return votes;
