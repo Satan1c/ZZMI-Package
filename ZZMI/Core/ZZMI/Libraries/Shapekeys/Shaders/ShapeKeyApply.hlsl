@@ -6,19 +6,12 @@ struct Delta {
   float3 tan;
 };
 
-struct Identity {
-  uint old_offset;
-  uint old_count;
-  uint offset;
-  uint count;
-};
-
 RWByteAddressBuffer output : register(u7);
 StructuredBuffer<Delta> deltas : register(t100);
-StructuredBuffer<Identity> identity : register(t101);
+// x = old offset, y = old count, z = offset, w = count
+Buffer<uint4> identity : register(t101);
 Buffer<float> multipliers : register(t102);
 Buffer<float> overrides : register(t103);
-RWBuffer<float4> debugBuffer : register(u6);
 
 void InterlockedAddFloat(RWByteAddressBuffer buffer, uint addr, float value) {
   // https://www.gamedev.net/forums/topic/613648-dx11-interlockedadd-on-floats-in-pixel-shader-workaround/
@@ -43,14 +36,13 @@ float GetWeightForDelta(uint deltaIndex, uint shapeKeyTotal) {
   uint mid, offset, count;
   for (uint i = 0; i < 32; ++i) {
     mid = (left + right) / 2;
-    offset = (uint)identity[mid].offset;
-    count = (uint)identity[mid].count;
+    offset = identity[mid].z;
+    count = identity[mid].w;
     if (left > right) {
       break;
     }
 
     if (deltaIndex >= offset && deltaIndex < (offset + count)) {
-      debugBuffer[i] = float4(offset, count, mid, multipliers[mid]);
       float x = overrides[mid];
       return abs(x) > 0.0001f ? x : multipliers[mid]; // Found
     }
@@ -81,8 +73,8 @@ float GetWeightForDelta(uint deltaIndex, uint shapeKeyTotal) {
   }
 
   Delta delta = deltas[deltaIndex];
-  uint length, stride;
-  identity.GetDimensions(length, stride);
+  uint length;
+  identity.GetDimensions(length);
   float weight = GetWeightForDelta(deltaIndex, length);
 
   if (abs(weight) < 0.0001f) {
