@@ -18,10 +18,10 @@ groupshared uint g_used[WORDS];
 void mark_vertex(uint vertex)
 {
 	uint blend = vertex * BLEND_STRIDE;
-	[unroll]
-	for (uint influence = 0; influence < INFLUENCES; influence++)
+	uint influences = blend_influences(BLEND_STRIDE);
+	for (uint influence = 0; influence < influences; influence++)
 	{
-		uint bone = blend_bone(blend_buffer, blend, influence);
+		uint bone = blend_bone(blend_buffer, blend, influences, influence);
 		if (blend_weight(blend_buffer, blend, influence) > 0 && bone < MAX_BONES)
 		{
 			InterlockedOr(g_used[bone / 32], 1u << (bone % 32));

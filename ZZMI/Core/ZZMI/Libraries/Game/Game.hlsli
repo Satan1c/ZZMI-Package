@@ -8,6 +8,9 @@
 #define BONE_ROWS		3
 // a vertex's blend: its float weights, then as many uint bone indices
 #define INFLUENCES		4
+// the two-bone skinning shader's blend, told apart by its stride in words
+#define TWO_BONE_INFLUENCES	2
+#define TWO_BONE_STRIDE		4
 // a skinned vertex's position, in floats from its start
 #define POSITION_OFFSET	0
 #define WORLD_UP		float3(0, 1, 0)
@@ -61,14 +64,24 @@ float rest_height(Affine root)
 	return root.translation.x;
 }
 
+uint blend_influences(uint stride)
+{
+	return stride == TWO_BONE_STRIDE ? TWO_BONE_INFLUENCES : INFLUENCES;
+}
+
 float blend_weight(Buffer<uint> blends, uint blend, uint k)
 {
 	return asfloat(blends[blend + k]);
 }
 
+uint blend_bone(Buffer<uint> blends, uint blend, uint influences, uint k)
+{
+	return blends[blend + influences + k];
+}
+
 uint blend_bone(Buffer<uint> blends, uint blend, uint k)
 {
-	return blends[blend + INFLUENCES + k];
+	return blend_bone(blends, blend, INFLUENCES, k);
 }
 
 #endif
